@@ -25,58 +25,32 @@ import {
   isValidCommander,
 } from "../utils/deckValidation";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
+import AutoStoriesIcon from "@mui/icons-material/AutoStories";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { ManaCurveGlyphIcon } from "../components/icons/ManaCurveGlyphIcon";
 import { BranchGlyphIcon } from "../components/icons/BranchGlyphIcon";
 import { CardStackGlyphIcon } from "../components/icons/CardStackGlyphIcon";
 import { apiClient } from "../api/client";
 import type { ScryfallCard, Deck, DeckCard } from "../types/mtg";
+import { useCategories } from "../hooks/useCategories";
 import { getFlippableFaces } from "../utils/cardFaces";
 import { DeckCard as DeckCardComponent } from "../components/DeckCard";
 import { DeckStats } from "../components/DeckStats";
 import { DeckAdvisor } from "../components/DeckAdvisor";
+import { DeckPrimer } from "../components/DeckPrimer";
 import { DeckBuilderSearch } from "../components/DeckBuilderSearch";
 import { useDebounce } from "../hooks/useDebounce";
 import { useCardHover } from "../context/useCardHover";
 import { Card, CardMedia } from "@mui/material";
+import { FORMATS } from "../utils/formats";
 
-// Helper to determine primary type for grouping
-const getCardType = (typeLine?: string): string => {
-  if (!typeLine) return "Unknown";
-  const lower = typeLine.toLowerCase();
-  if (lower.includes("creature")) return "Creatures";
-  if (lower.includes("planeswalker")) return "Planeswalkers";
-  if (lower.includes("instant")) return "Instants";
-  if (lower.includes("sorcery")) return "Sorceries";
-  if (lower.includes("artifact")) return "Artifacts";
-  if (lower.includes("enchantment")) return "Enchantments";
-  if (lower.includes("land")) return "Lands";
-  return "Other";
-};
-
-const TYPE_ORDER = [
-  "Creatures",
-  "Planeswalkers",
-  "Instants",
-  "Sorceries",
-  "Artifacts",
-  "Enchantments",
-  "Lands",
-  "Other",
-  "Unknown",
-];
-
-const FORMATS = [
-  "Commander",
-  "Standard",
-  "Modern",
-  "Pioneer",
-  "Legacy",
-  "Vintage",
-  "Pauper",
-  "Oathbreaker",
-  "Brawl",
-  "Limited",
+// Board sections rendered top-to-bottom; each section's cards are further
+// grouped into category sub-headers, ordered via useCategories() below.
+const BOARD_SECTIONS: { key: string; board: string | null; label: string | null }[] = [
+  { key: "commander", board: "commander", label: "Commander" },
+  { key: "main", board: null, label: null }, // no wrapper header, matches prior convention
+  { key: "side", board: "side", label: "Sideboard" },
+  { key: "maybe", board: "maybe", label: "Maybeboard" },
 ];
 
 export const DeckBuilder: React.FC = () => {
@@ -92,7 +66,7 @@ export const DeckBuilder: React.FC = () => {
   const [title, setTitle] = useState("New Deck");
   const [format, setFormat] = useState("Commander");
   const [deckCards, setDeckCards] = useState<DeckCard[]>([]);
-  const [rightPaneTab, setRightPaneTab] = useState<"stats" | "advisor">("stats");
+  const [rightPaneTab, setRightPaneTab] = useState<"stats" | "advisor" | "primer">("stats");
   const [synergySeed, setSynergySeed] = useState<{ query: string; nonce: number } | null>(null);
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "unsaved">(
     "saved",
@@ -185,24 +159,61 @@ export const DeckBuilder: React.FC = () => {
         const deckData = {
           title: debouncedTitle,
           format: debouncedFormat,
-          cards: debouncedCards.map(({ card_id, quantity, board }) => ({
+          cards: debouncedCards.map(({ card_id, quantity, board, category_override }) => ({
             card_id,
             quantity,
             board,
+            category_override: category_override ?? null,
           })),
         };
 
+        let savedCards: DeckCard[] | undefined;
         if (isNew) {
           const res = await apiClient.post("/decks/", deckData);
           queryClient.invalidateQueries({ queryKey: ["decks"] });
+          savedCards = res.data.cards;
           // Navigate to the new URL silently/replace
           navigate(`/decks/${res.data.id}`, { replace: true });
         } else {
-          await apiClient.put(`/decks/${deckId}`, deckData);
+          const res = await apiClient.put(`/decks/${deckId}`, deckData);
           queryClient.invalidateQueries({ queryKey: ["decks"] });
           queryClient.invalidateQueries({ queryKey: ["deck", deckId] });
+          savedCards = res.data.cards;
         }
         setSaveStatus("saved");
+
+        // Pull the server-resolved category (and any override) and tags back
+        // into local state -- both are server-only, no client heuristic.
+        // Bail out (return the same array reference) when nothing actually
+        // changed so this doesn't re-mark the deck dirty and loop autosave.
+        if (savedCards) {
+          const resolved = savedCards;
+          setDeckCards((prev) => {
+            let changed = false;
+            const next = prev.map((dc) => {
+              const match = resolved.find(
+                (sc) => sc.card_id === dc.card_id && sc.board === dc.board,
+              );
+              const matchTags = match?.tags ?? [];
+              if (
+                match &&
+                (match.category !== dc.category ||
+                  match.category_override !== dc.category_override ||
+                  matchTags.join(",") !== dc.tags.join(","))
+              ) {
+                changed = true;
+                return {
+                  ...dc,
+                  category: match.category,
+                  category_override: match.category_override,
+                  tags: matchTags,
+                };
+              }
+              return dc;
+            });
+            return changed ? next : prev;
+          });
+        }
       } catch (err) {
         console.error("Auto-save failed", err);
         setSaveStatus("unsaved"); // keep unsaved status if failed
@@ -240,7 +251,7 @@ export const DeckBuilder: React.FC = () => {
         }
         return [
           ...prev,
-          { card_id: card.id, quantity: 1, board: "main", card },
+          { card_id: card.id, quantity: 1, board: "main", card, tags: [] },
         ];
       });
     },
@@ -359,7 +370,10 @@ export const DeckBuilder: React.FC = () => {
                  card_id: cardId,
                  quantity: actualQuantityToAdd,
                  board: toBoard,
-                 card: source.card
+                 card: source.card,
+                 category: source.category,
+                 category_override: source.category_override,
+                 tags: source.tags,
              });
         }
         
@@ -367,51 +381,44 @@ export const DeckBuilder: React.FC = () => {
     });
   }, [format]);
 
-  // Group cards
-  const groupedCards = useMemo(() => {
-    const groups: Record<string, DeckCard[]> = {};
+  // Manual category override; optimistic (updates `category` locally too) so
+  // grouping reflects the change immediately instead of waiting on autosave.
+  const handleSetCategory = useCallback((cardId: string, board: string, category: string) => {
+    setDeckCards((prev) =>
+      prev.map((dc) =>
+        dc.card_id === cardId && dc.board === board
+          ? { ...dc, category, category_override: category }
+          : dc,
+      ),
+    );
+  }, []);
 
-    // Initialize standard mainboard groups
-    TYPE_ORDER.forEach((t) => (groups[t] = []));
-    groups["Commander"] = [];
-    groups["Sideboard"] = [];
-    groups["Maybeboard"] = [];
+  const { data: categories = [] } = useCategories();
 
-    deckCards.forEach((dc) => {
-      if (dc.board === "commander") {
-        groups["Commander"].push(dc);
-      } else if (dc.board === "side") {
-        groups["Sideboard"].push(dc);
-      } else if (dc.board === "maybe") {
-        groups["Maybeboard"].push(dc);
-      } else {
-        // Mainboard - group by type
-        const typeKey = getCardType(dc.card?.type_line);
-        if (!groups[typeKey]) groups[typeKey] = [];
-        groups[typeKey].push(dc);
-      }
-    });
+  // Group cards: board sections top-to-bottom, each split into category
+  // sub-groups (server-resolved `category`, no client-side heuristic),
+  // ordered by the backend's display_order (categories is already sorted).
+  const boardSections = useMemo(() => {
+    return BOARD_SECTIONS.map((section) => {
+      const cards = section.board
+        ? deckCards.filter((dc) => dc.board === section.board)
+        : deckCards.filter((dc) => dc.board !== "commander" && dc.board !== "side" && dc.board !== "maybe");
 
-    // Remove empty groups
-    Object.keys(groups).forEach((key) => {
-      if (groups[key].length === 0) delete groups[key];
-    });
+      const byCategory: Record<string, DeckCard[]> = {};
+      cards.forEach((dc) => {
+        const key = dc.category || "Other";
+        if (!byCategory[key]) byCategory[key] = [];
+        byCategory[key].push(dc);
+      });
 
-    return groups;
-  }, [deckCards]);
+      const categoryGroups = categories
+        .map((c) => c.name)
+        .filter((c) => byCategory[c]?.length)
+        .map((c) => ({ category: c, cards: byCategory[c] }));
 
-  const sortedGroups = useMemo(() => {
-    // Order: Commander, then Mainboard types, then Sideboard, then Maybeboard
-    const sectionOrder = [
-      "Commander",
-      ...TYPE_ORDER,
-      "Sideboard",
-      "Maybeboard",
-    ];
-    return Object.keys(groupedCards).sort((a, b) => {
-      return sectionOrder.indexOf(a) - sectionOrder.indexOf(b);
-    });
-  }, [groupedCards]);
+      return { ...section, cards, categoryGroups };
+    }).filter((section) => section.cards.length > 0);
+  }, [deckCards, categories]);
 
   const totalCards = useMemo(
     () => deckCards.filter(c => c.board === "main" || c.board === "commander").reduce((acc, curr) => acc + curr.quantity, 0),
@@ -599,53 +606,79 @@ export const DeckBuilder: React.FC = () => {
             </Box>
           ) : (
             <Stack spacing={4}>
-              {sortedGroups.map((type) => (
-                <Box key={type}>
-                  <Box className="deck-builder-group-header">
-                    <Typography
-                      variant="subtitle2"
-                      fontWeight="900"
-                      color="text.secondary"
-                      sx={{ textTransform: "uppercase", letterSpacing: 1 }}
-                    >
-                      {type}
-                    </Typography>
-                    <Box className="deck-builder-group-count">
-                      {groupedCards[type].reduce((a, c) => a + c.quantity, 0)}
+              {boardSections.map((section) => (
+                <Box key={section.key}>
+                  {section.label && (
+                    <Box className="deck-builder-group-header">
+                      <Typography
+                        variant="subtitle1"
+                        fontWeight="900"
+                        color="text.secondary"
+                        sx={{ textTransform: "uppercase", letterSpacing: 1 }}
+                      >
+                        {section.label}
+                      </Typography>
+                      <Box className="deck-builder-group-count">
+                        {section.cards.reduce((a, c) => a + c.quantity, 0)}
+                      </Box>
+                      <Divider sx={{ flex: 1 }} />
                     </Box>
-                    <Divider sx={{ flex: 1 }} />
-                  </Box>
-                  <Grid container spacing={2}>
-                    {groupedCards[type].map((dc) => (
-                      <Grid size={{ xs: 3, lg: 2 }} key={dc.card_id}>
-                        {(() => {
-                          const isCommanderLike =
-                            format === "Commander" ||
-                            format === "Brawl" ||
-                            format === "Oathbreaker";
-                          const isIllegalPlacement =
-                            dc.board === "commander" && !isCommanderLike;
-                          return (
-                            <DeckCardComponent
-                              deckCard={dc}
-                              onUpdateQuantity={(cid, delta) => updateQuantity(cid, dc.board, delta)}
-                              onRemove={(cid) => removeCard(cid, dc.board)}
-                              onMoveCard={handleMoveCard}
-                              onFindSynergies={deck?.id ? handleFindSynergies : undefined}
-                              limit={getCardLimit(format, dc.card)}
-                              isCommanderFormat={isCommanderLike}
-                              isIllegal={
-                                !isCardLegal(format, dc.card) ||
-                                isIllegalPlacement
-                              }
-                              canBeCommander={isValidCommander(dc.card)}
-                              currentTotalQuantity={globalCardCounts[dc.card_id]}
-                            />
-                          );
-                        })()}
-                      </Grid>
+                  )}
+                  <Stack spacing={2.5}>
+                    {section.categoryGroups.map(({ category, cards }) => (
+                      <Box key={category}>
+                        <Box
+                          className="deck-builder-group-header"
+                          sx={section.label ? { pl: 1.5 } : undefined}
+                        >
+                          <Typography
+                            variant="subtitle2"
+                            fontWeight="900"
+                            color="text.secondary"
+                            sx={{ textTransform: "uppercase", letterSpacing: 1 }}
+                          >
+                            {category}
+                          </Typography>
+                          <Box className="deck-builder-group-count">
+                            {cards.reduce((a, c) => a + c.quantity, 0)}
+                          </Box>
+                          <Divider sx={{ flex: 1 }} />
+                        </Box>
+                        <Grid container spacing={2}>
+                          {cards.map((dc) => (
+                            <Grid size={{ xs: 3, lg: 2 }} key={dc.card_id}>
+                              {(() => {
+                                const isCommanderLike =
+                                  format === "Commander" ||
+                                  format === "Brawl" ||
+                                  format === "Oathbreaker";
+                                const isIllegalPlacement =
+                                  dc.board === "commander" && !isCommanderLike;
+                                return (
+                                  <DeckCardComponent
+                                    deckCard={dc}
+                                    onUpdateQuantity={(cid, delta) => updateQuantity(cid, dc.board, delta)}
+                                    onRemove={(cid) => removeCard(cid, dc.board)}
+                                    onMoveCard={handleMoveCard}
+                                    onSetCategory={handleSetCategory}
+                                    onFindSynergies={deck?.id ? handleFindSynergies : undefined}
+                                    limit={getCardLimit(format, dc.card)}
+                                    isCommanderFormat={isCommanderLike}
+                                    isIllegal={
+                                      !isCardLegal(format, dc.card) ||
+                                      isIllegalPlacement
+                                    }
+                                    canBeCommander={isValidCommander(dc.card)}
+                                    currentTotalQuantity={globalCardCounts[dc.card_id]}
+                                  />
+                                );
+                              })()}
+                            </Grid>
+                          ))}
+                        </Grid>
+                      </Box>
                     ))}
-                  </Grid>
+                  </Stack>
                 </Box>
               ))}
             </Stack>
@@ -672,8 +705,19 @@ export const DeckBuilder: React.FC = () => {
             >
               <SmartToyIcon />
             </IconButton>
+            <IconButton
+              size="small"
+              onClick={() => setRightPaneTab("primer")}
+              color={rightPaneTab === "primer" ? "primary" : "default"}
+            >
+              <AutoStoriesIcon />
+            </IconButton>
             <Typography variant="h6" fontWeight="700">
-              {rightPaneTab === "stats" ? "Deck Statistics" : "Deck Advisor"}
+              {rightPaneTab === "stats"
+                ? "Deck Statistics"
+                : rightPaneTab === "advisor"
+                  ? "Deck Advisor"
+                  : "Strategy Primer"}
             </Typography>
           </Box>
 
@@ -686,11 +730,13 @@ export const DeckBuilder: React.FC = () => {
                 deckId={deck ? deck.id : undefined}
                 format={format}
               />
-            ) : (
+            ) : rightPaneTab === "advisor" ? (
               <DeckAdvisor
                 deckId={deck ? deck.id : undefined}
                 synergySeed={synergySeed}
               />
+            ) : (
+              <DeckPrimer deckId={deck ? deck.id : undefined} />
             )}
           </Box>
         </Box>

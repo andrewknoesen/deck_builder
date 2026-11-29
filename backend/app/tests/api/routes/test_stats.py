@@ -1,9 +1,11 @@
+from unittest.mock import AsyncMock
+
 import pytest
 from httpx import AsyncClient
-from unittest.mock import AsyncMock
+
+from app.main import app
 from app.models.card import Card
 from app.models.user import User
-from app.main import app
 from app.services.scryfall import get_scryfall_service
 
 # Mock data for tests
@@ -67,6 +69,7 @@ async def test_get_deck_stats(client: AsyncClient, db_session, mock_scryfall):
             mana_cost="{1}",
             oracle_text="Add {2}",
             produced_mana=["C"],
+            prices={"usd": "2.00"},
         ),
         Card(
             id="counterspell",
@@ -102,6 +105,9 @@ async def test_get_deck_stats(client: AsyncClient, db_session, mock_scryfall):
 
     # 4. Verify Content
     assert data["total_cards"] == 21  # 10+4+1+4+2
+    assert (
+        data["total_value_usd"] == 2.0
+    )  # 1 Sol Ring @ $2.00, everything else unpriced
 
     # Check Mana Curve
     # 1 CMC: 4 (White Weenie) + 1 (Sol Ring - CMC 1) = 5
@@ -182,3 +188,68 @@ async def test_get_deck_stats_x_spell_cmc_fix(
     assert data["average_cmc"] == 1.0
     assert data["mana_curve"]["1"] == 1
     assert data["mana_curve"]["2"] == 0
+
+
+@pytest.mark.asyncio
+async def test_get_deck_stats_handles_missing_and_bad_prices(
+    client: AsyncClient, db_session, mock_scryfall
+):
+    """
+    Cards with prices=None (never re-ingested) or a null/non-numeric `usd`
+    value must not crash the stats calculation -- they just contribute 0.
+    """
+    app.dependency_overrides[get_scryfall_service] = lambda: mock_scryfall
+
+    user = User(
+        id=104, email="test_stats_price@example.com", google_sub="substatsprice"
+    )
+    db_session.add(user)
+    db_session.add_all(
+        [
+            Card(
+                id="no-prices",
+                name="No Prices Card",
+                type_line="Sorcery",
+                mana_cost="{1}",
+                prices=None,
+            ),
+            Card(
+                id="null-usd",
+                name="Null USD Card",
+                type_line="Sorcery",
+                mana_cost="{1}",
+                prices={"usd": None},
+            ),
+            Card(
+                id="priced-card",
+                name="Priced Card",
+                type_line="Sorcery",
+                mana_cost="{1}",
+                prices={"usd": "5.00"},
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    resp = await client.post(
+        "/api/v1/decks/",
+        json={
+            "title": "Price Edge Case Deck",
+            "user_id": 104,
+            "cards": [
+                {"card_id": "no-prices", "quantity": 1, "board": "main"},
+                {"card_id": "null-usd", "quantity": 1, "board": "main"},
+                {"card_id": "priced-card", "quantity": 2, "board": "main"},
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    deck_id = resp.json()["id"]
+
+    stats_resp = await client.get(f"/api/v1/decks/{deck_id}/stats")
+    assert stats_resp.status_code == 200
+    data = stats_resp.json()
+
+    app.dependency_overrides.clear()
+
+    assert data["total_value_usd"] == 10.0  # only the 2x $5.00 priced card counts
