@@ -14,14 +14,14 @@ Read `CLAUDE.md`'s Key Conventions (tests expected alongside feature changes) an
 
 ## Standards
 
-- **Backend**: `cd backend && uv run pytest`. Mock external services (Scryfall, ADK's `InMemoryRunner`) the way `test_stats.py`/`test_ai.py`/`test_cards_tool.py` already do — `AsyncMock` on the service/session, never a real network or model call in the suite.
-- **Frontend**: there is currently no automated test runner configured (no vitest/RTL installed, despite `CLAUDE.md` calling for it) — flag this gap explicitly rather than silently skipping frontend coverage; don't claim frontend behavior is tested when it's actually only manually browser-verified.
-- **Edge cases over happy paths**: empty inputs, boundary values, ownership/authorization checks (a resource belonging to another user), and the specific failure modes this codebase has already hit once — rate limits (Scryfall), tz-aware vs. naive datetimes (SQLite vs. Postgres), and DB sessions that bypass `dependency_overrides` (ADK tool functions) all have real precedent here; see `PLAN.md` for the specifics before assuming they're not risks anymore.
+- **Backend**: `bin/check.sh backend`. Shared builders live in `backend/app/tests/factories.py`. Mock external services (Scryfall, ADK's `InMemoryRunner`) the way `test_stats.py`/`test_ai.py`/`test_cards_tool.py` already do — `AsyncMock` on the service/session, never a real network or model call in the suite.
+- **Frontend**: `npm test` runs vitest over pure logic (`src/**/*.test.ts`). React Testing Library and jsdom are not installed yet; add them with the first component test. Until then, don't claim frontend behavior is tested when it's actually only manually browser-verified.
+- **Edge cases over happy paths**: empty inputs, boundary values, ownership/authorization checks (a resource belonging to another user), and the specific failure modes this codebase has already hit once — rate limits (Scryfall), tz-aware vs. naive datetimes (SQLite vs. Postgres), and DB sessions that bypass `dependency_overrides` (ADK tool functions) all have real precedent here; see `MEMORY.md` for the specifics before assuming they're not risks anymore.
 - A regression bug fix always gets a test that would have caught it, not just the fix.
 
 ## Practices
 
-- Run the full suite, not just the new tests, before declaring anything done — a passing new test with a broken old one isn't done.
+- Run the full gate (`bin/check.sh`), not just the new tests, before declaring anything done — a passing new test with a broken old one isn't done.
 - Report honestly: if something can't be verified (no browser access, a live API you're not hitting), say so plainly rather than implying it was checked.
 
 ## Output

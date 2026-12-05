@@ -1,6 +1,6 @@
 # MTG Deck Builder — Frontend
 
-React 18 + TypeScript + Vite frontend for the MTG Deck Builder app. Tailwind + MUI for UI,
+React 19 + TypeScript + Vite frontend for the MTG Deck Builder app. Tailwind + MUI for UI,
 `react-query` for API state.
 
 ## Dev Setup
@@ -10,7 +10,7 @@ npm install
 npm run dev      # http://localhost:5173, proxies API calls to the backend
 ```
 
-Other scripts: `npm run build`, `npm run lint`.
+Other scripts: `npm run build`, `npm run lint`, `npm test` (vitest). `../bin/check.sh frontend` runs all three.
 
 The API base URL is read from `VITE_API_URL` (see `src/api/client.ts`); it defaults to `/api/v1`
 if unset, which works out of the box with the Docker Compose dev stack.

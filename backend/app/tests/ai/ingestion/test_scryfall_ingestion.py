@@ -3,6 +3,8 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlmodel import select
+
 from app.ai.ingestion.scryfall_ingestion import (
     _card_row,
     download_bulk_cards,
@@ -10,7 +12,6 @@ from app.ai.ingestion.scryfall_ingestion import (
     upsert_cards,
 )
 from app.models.card import Card
-from sqlmodel import select
 
 
 def _mock_response(json_data):
@@ -193,3 +194,48 @@ def test_card_row_prefers_front_face_name_for_reversible_card() -> None:
     assert row["name"] == "Command Tower"
     assert row["type_line"] == "Land"
     assert row["image_uris"] == {"normal": "https://example.com/front.jpg"}
+
+
+def test_card_row_pulls_prices() -> None:
+    card_data = {
+        "id": "sol-ring-id",
+        "name": "Sol Ring",
+        "mana_cost": "{1}",
+        "type_line": "Artifact",
+        "oracle_text": "Add {2}.",
+        "colors": [],
+        "produced_mana": ["C"],
+        "legalities": {"commander": "legal"},
+        "prices": {
+            "usd": "1.23",
+            "usd_foil": None,
+            "usd_etched": None,
+            "eur": "1.10",
+            "eur_foil": None,
+            "tix": "0.05",
+        },
+    }
+
+    row = _card_row(card_data)
+
+    assert row["prices"] == {
+        "usd": "1.23",
+        "usd_foil": None,
+        "usd_etched": None,
+        "eur": "1.10",
+        "eur_foil": None,
+        "tix": "0.05",
+    }
+
+
+def test_card_row_prices_defaults_to_none_when_missing() -> None:
+    card_data = {
+        "id": "no-prices-id",
+        "name": "No Prices Card",
+        "mana_cost": "{1}",
+        "type_line": "Artifact",
+    }
+
+    row = _card_row(card_data)
+
+    assert row["prices"] is None

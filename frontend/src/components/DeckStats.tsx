@@ -7,6 +7,7 @@ import { DeckConstructionGuide } from "./DeckStats/DeckConstructionGuide";
 import { DrawProbabilityStats } from "./DeckStats/DrawProbabilityStats";
 import { ManaCurveChart } from "./DeckStats/ManaCurveChart";
 import { ManaColorAnalysis } from "./DeckStats/ManaColorAnalysis";
+import { PriceSummary } from "./DeckStats/PriceSummary";
 
 
 interface DeckStatsProps {
@@ -119,6 +120,8 @@ export const DeckStats: React.FC<DeckStatsProps> = ({
         totalLands={stats.totalLands}
         isLoading={isLoading}
       />
+
+      <PriceSummary totalValueUsd={serverStats?.total_value_usd} />
 
       {serverStats?.draw_odds && (
         <DrawProbabilityStats drawOdds={serverStats.draw_odds} />

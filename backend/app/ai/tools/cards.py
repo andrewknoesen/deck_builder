@@ -1,5 +1,4 @@
 import re
-from typing import Optional
 
 import httpx
 from sqlmodel import col, select
@@ -25,6 +24,7 @@ def _card_to_dict(card: Card) -> dict:
         "type_line": card.type_line,
         "oracle_text": card.oracle_text,
         "legalities": card.legalities,
+        "prices": card.prices,
     }
 
 
@@ -36,7 +36,7 @@ async def _search_local(query: str, limit: int = 10) -> list[dict]:
         return [_card_to_dict(card) for card in result.scalars().all()]
 
 
-def _format_card(card: dict, format: Optional[str]) -> str:
+def _format_card(card: dict, format: str | None) -> str:
     name = card.get("name", "Unknown")
     mana_cost = card.get("mana_cost", "")
     type_line = card.get("type_line", "")
@@ -46,13 +46,21 @@ def _format_card(card: dict, format: Optional[str]) -> str:
     if oracle_text:
         lines.append(oracle_text)
     if format:
-        legality = (card.get("legalities") or {}).get(format, "not_legal")
+        # Scryfall's legalities keys are always lowercase, but callers pass
+        # the deck's format as typed/stored (e.g. "Modern") -- normalize so
+        # this doesn't silently fall through to the "not_legal" default.
+        legality = (card.get("legalities") or {}).get(format.lower(), "not_legal")
         lines.append(f"Legality ({format}): {legality}")
+    if "quantity_owned" in card:
+        lines.append(f"Owned: {card['quantity_owned']}x")
+    prices = card.get("prices")
+    if prices is not None:
+        lines.append(f"Price (USD): {prices.get('usd') or 'unknown'}")
 
     return "\n".join(lines)
 
 
-async def search_cards(query: str, format: Optional[str] = None) -> str:
+async def search_cards(query: str, format: str | None = None) -> str:
     """
     Searches for cards matching a query (Scryfall search syntax). Plain name
     queries check the locally-ingested card cache first, falling back to live

@@ -15,7 +15,7 @@ Read `CLAUDE.md`'s Key Conventions, `MEMORY.md`'s Phase 4 (Scryfall bulk-data in
 ## Scryfall
 
 - `backend/app/services/scryfall.py`'s `ScryfallService` is the only sanctioned way to talk to Scryfall — never hallucinate card names, costs, rules text, or legality.
-- The local `Card` table (`backend/app/models/card.py`) is a cache, refreshed by `backend/app/ai/ingestion/scryfall_ingestion.py` (run manually — `uv run python -m app.ai.ingestion.scryfall_ingestion` — not on any schedule, deliberately, until there's a real deployment target). Scryfall's bulk-data API returns `jsonl_download_uri` (gzipped JSONL), not a plain JSON array — this was a real bug caught only by running it live; don't reintroduce that assumption.
+- The local `Card` table (`backend/app/models/card.py`) is a cache, refreshed by `backend/app/ai/ingestion/scryfall_ingestion.py` (run manually — `uv run python -m app.ai.ingestion.scryfall_ingestion` — see the `dev-stack` skill; not on any schedule, deliberately, until there's a real deployment target). Scryfall's bulk-data API returns `jsonl_download_uri` (gzipped JSONL), not a plain JSON array — this was a real bug caught only by running it live; don't reintroduce that assumption.
 - Batch lookups (`/cards/collection`) over N sequential single-card requests — a real production bug here was 21 sequential Scryfall calls tripping the rate limit and 500ing an entire deck import.
 
 ## Google Auth — read this before touching it

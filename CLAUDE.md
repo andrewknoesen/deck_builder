@@ -2,8 +2,9 @@
 
 AI-powered Magic: The Gathering deck building assistant. FastAPI backend + React/TypeScript frontend with a Google ADK agent layer for rules lookups, card analysis, and deck suggestions. Target: a public SaaS for serious MTG players.
 
-**Active branch:** `feature/agent_factory`
-**Repo:** https://github.com/andrewknoesen/deck_builder
+**Repo:** https://github.com/andrewknoesen/deck_builder (trunk: `main`)
+
+**Where things stand:** `PLAN.md` (status table, next up, deferred). Full docs index: `docs/README.md`.
 
 ---
 
@@ -12,33 +13,27 @@ AI-powered Magic: The Gathering deck building assistant. FastAPI backend + React
 ```
 deck_builder/
 ├── backend/                    ← FastAPI app (uv, Python 3.13)
+│   ├── alembic/                ← migrations
 │   └── app/
-│       ├── ai/                 ← Agent layer (ADK, RAG, tools)
-│       │   ├── agents/
-│       │   │   └── rules/      ← rules_agent (ADK Agent, Gemini model)
-│       │   ├── tools/
-│       │   │   ├── rules.py    ← query_comprehensive_rules, lookup_glossary_term
-│       │   │   └── scryfall.py ← lookup_card_rulings
-│       │   ├── rag/            ← Chroma vector store querying
-│       │   ├── ingestion/      ← MTG rules text ingestion pipeline
-│       │   └── vector_store/   ← Chroma client setup
-│       ├── api/routes/         ← FastAPI routers (ai, auth, cards, decks, collection, users)
+│       ├── ai/                 ← agent layer; see its README.md
+│       │   ├── agents/         ← one subfolder per ADK agent, plus factory.py
+│       │   ├── tools/          ← plain functions the agents call
+│       │   ├── rag/            ← RulesRAG, CardRAG (Chroma)
+│       │   ├── ingestion/      ← hand-run batch jobs (rules, cards, embeddings, themes)
+│       │   └── vector_store/   ← Chroma client, shared embedding model
+│       ├── api/routes/         ← ai, auth, cards, categories, collection, decks, goldfish, tags, users
 │       ├── core/               ← config (pydantic-settings), db, logging
+│       ├── mcp/                ← stdio MCP server exposing the AI tools
 │       ├── models/             ← SQLModel ORM models
 │       ├── schemas/            ← Pydantic request/response schemas
-│       └── services/           ← ScryfallService (httpx async client)
-├── frontend/                   ← React 18, TypeScript, Vite, Tailwind, MUI
-│   └── src/
-│       ├── pages/              ← AgentChat, DeckBuilder, DeckList, Collection, LandingPage
-│       ├── api/                ← API client layer
-│       ├── components/         ← Shared UI components
-│       ├── context/            ← React context providers (e.g. auth)
-│       ├── hooks/              ← Custom React hooks
-│       ├── types/              ← Shared TypeScript types
-│       ├── utils/              ← Helpers
-│       ├── styles/             ← Global styles
-│       └── assets/             ← Static assets
-└── docker-compose.yml          ← Local dev stack
+│       ├── services/           ← Scryfall client, stats, categorize, goldfish, deck import
+│       └── tests/              ← conftest.py fixtures, factories.py builders
+├── frontend/src/               ← React 19, TypeScript, Vite, Tailwind, MUI
+│   ├── pages/  components/  context/  hooks/  utils/  types/
+│   └── api/client.ts           ← the only API client
+├── bin/check.sh                ← the quality gate; CI runs the same script
+├── .claude/                    ← agents, skills, hooks
+└── docker-compose.yml          ← local dev stack
 ```
 
 ---
@@ -48,46 +43,47 @@ deck_builder/
 | Layer | Tech |
 |---|---|
 | Backend | FastAPI, SQLModel, Alembic, uv |
-| Frontend | React 18, TypeScript, Vite, Tailwind, MUI |
-| Database | SQLite (dev), PostgreSQL (prod path, asyncpg) |
-| AI | Google ADK, Gemini 2.5 Flash, Chroma, sentence-transformers |
+| Frontend | React 19, TypeScript, Vite, Tailwind, MUI, react-query |
+| Database | PostgreSQL (asyncpg) in dev; in-memory SQLite in tests |
+| AI | Google ADK, Gemini 2.5 Flash, Chroma, sentence-transformers (local) |
 | Card Data | Scryfall API |
-| Infra | Docker Compose |
+| Infra | Docker Compose, GitHub Actions |
 
 ---
 
 ## Agent Layer
 
-The AI layer lives in `backend/app/ai/`. Current state:
+| Agent | Purpose | Tools | Called from |
+|---|---|---|---|
+| `rules_agent` | L3 judge | rules, glossary, rulings lookup | `POST /ai/chat` |
+| `deck_advisor_agent` | Adds/cuts, owned cards first | card search, owned-card search (name and semantic) | `POST /ai/suggest` |
+| `primer_agent` | Prose deck write-up | none | `POST /ai/primer` |
+| `tag_describer_agent` | Describes a proposed tag | none | `POST /tags/propose`, theme seeding |
 
-- **`rules_agent`** — Google ADK `Agent` wired to `gemini-2.5-flash`. Tools: `query_comprehensive_rules`, `lookup_glossary_term`, `lookup_card_rulings`. Acts as an L3 judge. Lives at `backend/app/ai/agents/rules/rules_agent.py`.
-- **RAG** — MTG Comprehensive Rules ingested into Chroma. Query via `backend/app/ai/rag/`.
-- **Scryfall tools** — Async HTTP via `ScryfallService` (`backend/app/services/scryfall.py`).
-
-Config lives in `backend/app/core/config.py` (pydantic-settings). Key env vars: `GOOGLE_API_KEY`, `CHROMA_HOST`, `AI_MODEL_NAME` (default: `gemini-2.5-flash`).
+Both factories live in `backend/app/ai/agents/factory.py`: `make_agent` builds an agent, `run_agent` runs
+one turn. Config is in `backend/app/core/config.py` (`GOOGLE_API_KEY`, `CHROMA_HOST`, `AI_MODEL_NAME`).
 
 ---
 
-## Dev Setup
-
-`backend/` is a standalone uv project — its own `pyproject.toml`, `uv.lock`, and `.venv`, all
-inside `backend/`. There is no repo-wide uv workspace; the root `pyproject.toml` exists only to
-give editors opened at the repo root the right `pyright`/`mypy` paths.
+## Working on this repo
 
 ```bash
-# Backend
-cd backend
-uv sync
-uv run uvicorn app.main:app --reload
-
-# Frontend
-cd frontend
-npm install
-npm run dev
-
-# Full stack
-docker compose up
+bin/check.sh              # everything CI checks; also: bin/check.sh backend | frontend
+docker compose up         # full stack: frontend :5173, backend :8080, postgres :5433, chroma :8001
+cd backend && uv sync     # standalone uv project; never run uv from the repo root
+cd frontend && npm ci
 ```
+
+`.python-version`, `backend/.python-version` and `backend/Dockerfile` stay on the same Python version.
+
+- **Done means `bin/check.sh` passes** and the result was reported honestly. UI changes are also checked
+  in the browser.
+- **Gemini calls cost money.** Say how many live calls a task needs before making them. Prefer local
+  embeddings to an LLM for classification.
+- **Clean up**: no background polls, throwaway containers or test rows left behind. A subagent finishes
+  with a real report, never "waiting for a background task".
+- **Read `MEMORY.md` by section** (`grep -n '^## Phase\|^### Phase' MEMORY.md`). It is ~3,000 lines.
+- **Finished work gets recorded** with the `ship-phase` skill.
 
 ---
 
@@ -95,12 +91,12 @@ docker compose up
 
 - **Card data = Scryfall only.** Never hallucinate card names, costs, or rules text. Use `ScryfallService` or the Scryfall tools.
 - **Agent tools are plain async functions** registered directly on the ADK `Agent` — not classes. See `tools/rules.py` for the pattern.
-- **New agents** are plain ADK `Agent` instances (see `agents/rules/rules_agent.py`) and live in their own subfolder under `agents/`. If a second agent introduces real duplication (e.g. repeated `model=settings.AI_MODEL_NAME` boilerplate), extract a thin factory *function* — not a class hierarchy.
+- **New agents** come from `make_agent`, live in their own subfolder under `agents/`, and run through `run_agent`. Share code with factory *functions*, not a class hierarchy.
 - **Backend REST endpoints** live under `/api/...` and are the single source of truth for data.
-- **Auth** defaults to Google login (Google SDK on the frontend, ID token verified on the backend).
-- **Migrations** via Alembic in `backend/alembic/`. Run `uv run alembic upgrade head`.
-- **Ruff** for linting/formatting: `uv run ruff check . && uv run ruff format .`
-- **Tests**: update or add pytest (backend) / React Testing Library (frontend) tests alongside feature changes. Manually re-run tests and, for frontend changes, verify in the browser before calling work done.
+- **Auth** is a deliberate single-user stub (`backend/app/api/deps.py`). Google login is the intended design; don't build it unprompted (see `PLAN.md`, Deferred).
+- **Migrations** via Alembic in `backend/alembic/`. Pytest never runs them; use the `new-migration` skill.
+- **Ruff** rules are pinned in `backend/pyproject.toml`. Format only the files you touch; the repo-wide reformat is a pending standalone commit.
+- **Tests**: update or add pytest (backend) / vitest (frontend) tests alongside feature changes. Add React Testing Library with the first component test.
 - **Config** is env-driven (`.env` files) — no hard-coded secrets or URLs.
 
 ---
@@ -123,7 +119,7 @@ link added there.
 the repo root, split specifically to keep `PLAN.md` short: `PLAN.md` holds only the current
 summary and what's still actionable; every phase's detailed Why/Ground truth/Design/Shipped
 writeup lives in `MEMORY.md` instead. When a phase ships, its detail goes in `MEMORY.md`, with
-only a short pointer paragraph added to `PLAN.md`'s Status section — don't let `PLAN.md` grow the
+only a one-line row added to `PLAN.md`'s Status table — don't let `PLAN.md` grow the
 detailed writeups back in.
 
 **Convention**: any new persistent doc file anywhere in the repo (`docs/*.md`, a new subdirectory
@@ -148,6 +144,16 @@ Rules:
 ---
 
 ## Skills
+
+Project skills (`.claude/skills/`), used automatically when they match:
+
+- `check` — run the gate and diagnose known failures.
+- `dev-stack` — run the app, ports, data jobs, live-testing rules.
+- `new-agent` — add an ADK agent, tool, or AI endpoint.
+- `new-migration` — create and test an Alembic migration on throwaway Postgres.
+- `ship-phase` — verify, record, and commit finished work.
+
+Command:
 
 - `/ponytail` (`.claude/commands/`) — Lazy senior dev mode. Enforces YAGNI, stdlib-first, shortest working diff. Use by default unless the task explicitly needs complexity.
 

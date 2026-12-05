@@ -24,12 +24,10 @@ new persistent doc anywhere in the repo (`docs/*.md`, a new subdirectory `README
 ## How this project makes decisions
 
 `PLAN.md` is the live planning tool and single source of truth for project status — what's
-shipped, what's in progress, what's deferred, and why. It is **not summarized here on purpose**:
-`PLAN.md`'s own Status section explicitly refuses to characterize or summarize its own history,
-because every attempt at that has itself introduced drift or overclaiming. Read `PLAN.md` directly
-— start with its Status section at the top, then follow its pointer into
+shipped, what's in progress, what's deferred, and why. It is **not summarized here on purpose**, so it
+can't drift. Read `PLAN.md` directly — its Status table is one row per phase — then go to
 [`MEMORY.md`](https://github.com/andrewknoesen/deck_builder/blob/main/MEMORY.md) for the phase you
-care about. `PLAN.md` deliberately stays lean (current summary + what's still actionable);
+care about (grep its headings; don't read it whole). `PLAN.md` deliberately stays lean (current summary + what's still actionable);
 `MEMORY.md` holds the full per-phase history (Why/Ground truth/Design/Interview outcome/Concrete
 steps/Shipped writeups) so `PLAN.md` doesn't have to.
 
@@ -92,6 +90,18 @@ integrations, maths, QA, UX, EM, architect) — Claude dispatches to the right o
 See `CLAUDE.md`'s "Subagent roster" section for the current list and each agent's scope; see the
 individual `.claude/agents/<name>.md` file for that agent's actual grounding and standards.
 
+## Skills, gate and CI
+
+`bin/check.sh` is the one quality gate; `.github/workflows/ci.yml` runs it on every PR, plus a job that
+applies every migration to a real Postgres and checks for model drift.
+
+Repeatable workflows live in `.claude/skills/`:
+[`check`](https://github.com/andrewknoesen/deck_builder/blob/main/.claude/skills/check/SKILL.md),
+[`dev-stack`](https://github.com/andrewknoesen/deck_builder/blob/main/.claude/skills/dev-stack/SKILL.md),
+[`new-agent`](https://github.com/andrewknoesen/deck_builder/blob/main/.claude/skills/new-agent/SKILL.md),
+[`new-migration`](https://github.com/andrewknoesen/deck_builder/blob/main/.claude/skills/new-migration/SKILL.md),
+[`ship-phase`](https://github.com/andrewknoesen/deck_builder/blob/main/.claude/skills/ship-phase/SKILL.md).
+
 ## Expanding this project
 
 This is the actual answer to "how do I add something new here":
@@ -106,5 +116,5 @@ This is the actual answer to "how do I add something new here":
 4. Route implementation to the specialist(s) whose scope matches the change (see "The subagent
    team" above).
 5. Once shipped: add a "Shipped" writeup to `MEMORY.md` (what was built, any deviation from the
-   plan, how it was verified), a one-paragraph pointer to it in `PLAN.md`'s Status section, and
-   link any new persistent doc file from this page.
+   plan, how it was verified), a one-line row in `PLAN.md`'s Status table, and
+   link any new persistent doc file from this page. The `ship-phase` skill walks through it.
