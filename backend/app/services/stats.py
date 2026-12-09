@@ -1,11 +1,12 @@
 import math
 import re
-from typing import Dict, List, Any
+from typing import Any
+
 from app.models.deck import Deck
 from app.services.mana import calculate_cmc as _calculate_cmc
 
 
-def calculate_stats(deck: Deck) -> Dict[str, Any]:
+def calculate_stats(deck: Deck) -> dict[str, Any]:
     """
     Calculate comprehensive stats for a deck including mana curve,
     color distribution, and land recommendations.
@@ -24,6 +25,7 @@ def calculate_stats(deck: Deck) -> Dict[str, Any]:
     mana_curve["7+"] = 0
 
     total_cmc = 0.0
+    total_value_usd = 0.0
 
     for dc in cards:
         if not dc.card or dc.board != "main":
@@ -31,6 +33,12 @@ def calculate_stats(deck: Deck) -> Dict[str, Any]:
 
         qty = dc.quantity
         card = dc.card
+
+        prices = card.prices or {}
+        try:
+            total_value_usd += qty * float(prices.get("usd") or 0)
+        except (TypeError, ValueError):
+            pass
 
         is_land = "Land" in (card.type_line or "")
 
@@ -85,6 +93,7 @@ def calculate_stats(deck: Deck) -> Dict[str, Any]:
 
     return {
         "total_cards": total_cards,
+        "total_value_usd": round(total_value_usd, 2),
         "mana_curve": mana_curve,
         "average_cmc": round(avg_cmc, 2),
         "recommendations": {
@@ -99,8 +108,8 @@ def calculate_stats(deck: Deck) -> Dict[str, Any]:
 
 
 def _calculate_color_needs(
-    non_lands: List[Any], lands: List[Any], is_commander: bool
-) -> Dict[str, Any]:
+    non_lands: list[Any], lands: list[Any], is_commander: bool
+) -> dict[str, Any]:
     """
     Calculate pip counts, source counts, and recommended sources based on Karsten's heuristics.
     """
@@ -178,7 +187,7 @@ def _calculate_color_needs(
     return stats
 
 
-def _calculate_draw_odds(total_cards: int, total_lands: int) -> Dict[str, Any]:
+def _calculate_draw_odds(total_cards: int, total_lands: int) -> dict[str, Any]:
     """
     Calculate hypergeometric probabilities for drawing lands.
     P(X=k) = C(K, k) * C(N-K, n-k) / C(N, n)

@@ -18,6 +18,10 @@ class ProcessedChunk(BaseModel):
     text: str
     metadata: Dict[str, Any] = Field(default_factory=dict)
     embedding: Optional[List[float]] = None
+    # Raw Chroma cosine distance for a search result (lower = closer match).
+    # Populated by ChromaVectorStore.search(); None for a chunk that was
+    # never returned from a search (e.g. one being embedded for upsert).
+    distance: Optional[float] = None
 
     # Optional fields for traceability
     source_document_id: Optional[str] = None

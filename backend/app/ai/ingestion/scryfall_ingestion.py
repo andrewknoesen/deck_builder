@@ -1,7 +1,7 @@
 import asyncio
 import gzip
 import json
-from typing import Any, Dict, List
+from typing import Any
 
 import httpx
 from sqlalchemy import select, update
@@ -37,7 +37,7 @@ async def fetch_bulk_data_uri(
 
 async def download_bulk_cards(
     client: httpx.AsyncClient, download_uri: str
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Downloads and parses a gzipped-JSONL Scryfall bulk-data file (one print per line)."""
     response = await client.get(download_uri)
     response.raise_for_status()
@@ -45,7 +45,7 @@ async def download_bulk_cards(
     return [json.loads(line) for line in decompressed.splitlines() if line]
 
 
-def _card_row(card_data: Dict[str, Any]) -> Dict[str, Any]:
+def _card_row(card_data: dict[str, Any]) -> dict[str, Any]:
     # Multi-faced cards (transform/modal-DFC/reversible/art-series) don't
     # always carry top-level name/type_line/image_uris — see
     # `resolve_card_fields`'s docstring for the live-API-confirmed cases.
@@ -60,12 +60,13 @@ def _card_row(card_data: Dict[str, Any]) -> Dict[str, Any]:
         "produced_mana": card_data.get("produced_mana"),
         "image_uris": fields["image_uris"],
         "legalities": card_data.get("legalities"),
+        "prices": card_data.get("prices"),
         "card_faces": fields["card_faces"],
     }
 
 
 async def upsert_cards(
-    session: AsyncSession, cards: List[Dict[str, Any]], batch_size: int = 1000
+    session: AsyncSession, cards: list[dict[str, Any]], batch_size: int = 1000
 ) -> int:
     """
     Upserts card rows in batches. `sync_cards`' per-row select-then-update is

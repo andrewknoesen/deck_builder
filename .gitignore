@@ -4,6 +4,7 @@ graphify-out/graph.json
 graphify-out/graph.html
 graphify-out/manifest.json
 graphify-out/.graphify_labels.json
+graphify-out/.graphify_labels.json.sig
 graphify-out/.graphify_python
 graphify-out/cost.json
 # graphify's own dated auto-backup dirs (created before each rebuild) + the
@@ -229,3 +230,6 @@ docker-compose.override.yml
 
 # ChromaDB
 .chroma
+
+# macOS
+.DS_Store

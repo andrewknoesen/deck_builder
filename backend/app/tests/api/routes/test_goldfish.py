@@ -3,22 +3,14 @@ from app.core.config import settings
 from app.main import app
 from app.api.deps import get_current_user
 from app.models.user import User
+from app.tests.factories import make_deck, make_user
 from httpx import AsyncClient
 from sqlalchemy import text
 
 
 async def _make_user_and_deck(client: AsyncClient, db_session, email: str, sub: str):
-    user = User(email=email, google_sub=sub, full_name="Test User")
-    db_session.add(user)
-    await db_session.commit()
-    await db_session.refresh(user)
-
-    deck_res = await client.post(
-        f"{settings.API_V1_STR}/decks/",
-        json={"title": "Goldfish Deck", "user_id": user.id, "cards": []},
-    )
-    assert deck_res.status_code == 200
-    return user, deck_res.json()["id"]
+    user = await make_user(db_session, email, sub)
+    return user, await make_deck(client, user, "Goldfish Deck")
 
 
 @pytest.mark.asyncio

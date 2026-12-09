@@ -22,6 +22,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteIcon from "@mui/icons-material/DeleteOutline";
 import LayersIcon from "@mui/icons-material/Layers";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
+import GavelIcon from "@mui/icons-material/Gavel";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../api/client";
 import type {
@@ -33,6 +34,7 @@ import type { Deck, ScryfallCard } from "../types/mtg";
 import { GoldfishTree } from "../components/GoldfishTree";
 import { NodeTrackerEditor } from "../components/NodeTrackerEditor";
 import { GoldfishPlaymat } from "../components/GoldfishPlaymat";
+import { GoldfishRulesChat } from "../components/GoldfishRulesChat";
 import { opponentOwnerLabel } from "../utils/goldfishLabels";
 import { useCardHover } from "../context/useCardHover";
 
@@ -55,6 +57,7 @@ export const GoldfishSessionPage: React.FC = () => {
   // was the main complaint. The toggle buttons in the header still open them.
   const [showDeckList, setShowDeckList] = useState(false);
   const [showTree, setShowTree] = useState(false);
+  const [showRulesChat, setShowRulesChat] = useState(false);
   const [trackerDraft, setTrackerDraft] = useState<Record<string, number>>({});
 
   // If the layout crosses into the isNarrow breakpoint after mount (resizing
@@ -68,6 +71,7 @@ export const GoldfishSessionPage: React.FC = () => {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setShowDeckList(false);
       setShowTree(false);
+      setShowRulesChat(false);
     }
   }, [isNarrow]);
 
@@ -295,6 +299,10 @@ export const GoldfishSessionPage: React.FC = () => {
     />
   );
 
+  const rulesChatContent = (
+    <GoldfishRulesChat state={selectedNode?.state} cardById={cardById} />
+  );
+
   return (
     <Box
       sx={{
@@ -363,6 +371,14 @@ export const GoldfishSessionPage: React.FC = () => {
             <AccountTreeIcon fontSize="small" />
           </IconButton>
         </Badge>
+        <IconButton
+          onClick={() => setShowRulesChat((v) => !v)}
+          size="small"
+          color={showRulesChat ? "primary" : "default"}
+          title="Ask the rules judge"
+        >
+          <GavelIcon fontSize="small" />
+        </IconButton>
       </Box>
 
       <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
@@ -479,6 +495,30 @@ export const GoldfishSessionPage: React.FC = () => {
               }}
             >
               {treeContent}
+            </Box>
+          )
+        )}
+
+        {isNarrow ? (
+          <Drawer
+            anchor="right"
+            open={showRulesChat}
+            onClose={() => setShowRulesChat(false)}
+            sx={{ "& .MuiDrawer-paper": { width: "85vw", maxWidth: 380, boxSizing: "border-box" } }}
+          >
+            {rulesChatContent}
+          </Drawer>
+        ) : (
+          showRulesChat && (
+            <Box
+              sx={{
+                width: 340,
+                flexShrink: 0,
+                borderLeft: 1,
+                borderColor: "divider",
+              }}
+            >
+              {rulesChatContent}
             </Box>
           )
         )}

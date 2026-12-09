@@ -1,5 +1,6 @@
 from app.ai.agents.factory import make_agent
 from app.ai.tools.cards import search_cards, search_cards_semantic
+from app.ai.tools.collection import search_owned_cards, search_owned_cards_semantic
 
 PROMPT = """You are a Magic: The Gathering deck-building advisor.
 Your goal is to suggest card additions and cuts for the specific deck described below.
@@ -28,6 +29,16 @@ INSTRUCTIONS:
    'search_cards_semantic' does not carry legality or mana cost, though, so it never
    satisfies rule 2/3 on its own: still verify any candidate it surfaces (exact name, mana
    cost, and format legality) via a 'search_cards' call before citing or recommending it.
+7. For any cost-sensitive request (the user says "cheapest," "budget," "what can I add for
+   free," or is asking for general suggestions where cost matters), check
+   'search_owned_cards' (or 'search_owned_cards_semantic' for synergy/mechanic-style cost
+   questions) FIRST — anything they return already belongs to the user and costs nothing to
+   add. Only fall back to 'search_cards'/'search_cards_semantic' (which may require a
+   purchase) once the owned-card tool returns its "No owned cards found..." message. A card
+   the user already owns costs $0 and is therefore cheaper than ANY card that must be
+   purchased, no matter how low that purchase's own price tag is — prefer a legal owned
+   card over a cheap-but-unowned one for "cheapest" requests. Always mention the price when
+   recommending a card that is NOT owned.
 
 Format:
 **Suggestions**: [List of card names with brief reasoning]
@@ -41,5 +52,10 @@ deck_advisor_agent = make_agent(
         "card data and the deck's own mana curve/color stats."
     ),
     instruction=PROMPT,
-    tools=[search_cards, search_cards_semantic],
+    tools=[
+        search_cards,
+        search_cards_semantic,
+        search_owned_cards,
+        search_owned_cards_semantic,
+    ],
 )

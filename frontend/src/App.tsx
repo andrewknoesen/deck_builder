@@ -7,6 +7,7 @@ import { Collection } from "./pages/Collection";
 import { AgentChat } from "./pages/AgentChat";
 import { Goldfish } from "./pages/Goldfish";
 import { GoldfishSessionPage } from "./pages/GoldfishSessionPage";
+import { Tags } from "./pages/Tags";
 import { ThemeProvider, CssBaseline } from "@mui/material";
 import { theme } from "./theme";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ function App() {
                   <Route path="/agents" element={<AgentChat />} />
                   <Route path="/goldfish" element={<Goldfish />} />
                   <Route path="/goldfish/:sessionId" element={<GoldfishSessionPage />} />
+                  <Route path="/tags" element={<Tags />} />
                 </Routes>
                 <CardHoverPreview />
               </MainLayout>
