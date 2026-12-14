@@ -3,6 +3,7 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.main import app
 from app.models.user import User
+from app.tests.factories import make_deck, make_user
 from httpx import AsyncClient
 
 
@@ -13,33 +14,16 @@ async def _make_user_and_deck(
     sub: str,
     deck_format: str | None = None,
 ):
-    user = User(email=email, google_sub=sub, full_name="Test User")
-    db_session.add(user)
-    await db_session.commit()
-    await db_session.refresh(user)
-
-    deck_res = await client.post(
-        f"{settings.API_V1_STR}/decks/",
-        json={
-            "title": "Analytics Deck",
-            "format": deck_format,
-            "user_id": user.id,
-            "cards": [],
-        },
+    user = await make_user(db_session, email, sub)
+    return user, await make_deck(
+        client, user, "Analytics Deck", deck_format=deck_format
     )
-    assert deck_res.status_code == 200
-    return user, deck_res.json()["id"]
 
 
 async def _make_deck_for_user(
     client: AsyncClient, user: User, title: str, deck_format: str | None = None
 ):
-    deck_res = await client.post(
-        f"{settings.API_V1_STR}/decks/",
-        json={"title": title, "format": deck_format, "user_id": user.id, "cards": []},
-    )
-    assert deck_res.status_code == 200
-    return deck_res.json()["id"]
+    return await make_deck(client, user, title, deck_format=deck_format)
 
 
 async def _create_session(client: AsyncClient, deck_id: int, opponent_deck_id=None):

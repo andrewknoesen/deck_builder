@@ -1,5 +1,3 @@
-from unittest.mock import AsyncMock
-
 import pytest
 from app.api.deps import get_current_user
 from app.core.config import settings
@@ -7,7 +5,7 @@ from app.main import app
 from app.models.card import Card
 from app.models.goldfish import GameState, GoldfishNode, GoldfishSession
 from app.models.user import User
-from app.services.scryfall import get_scryfall_service
+from app.tests.factories import make_deck, make_user
 from httpx import AsyncClient
 
 
@@ -22,8 +20,7 @@ async def _make_deck_with_cards(
     A deck with two distinct mainboard cards (3x CardA, 1x CardB) plus a
     sideboard card that should never show up in the virtual library.
     """
-    user = User(email=email, google_sub=sub, full_name="Test User")
-    db_session.add(user)
+    user = await make_user(db_session, email, sub)
 
     cards = [
         Card(id="card-a", name="Card A", type_line="Creature", produced_mana=[]),
@@ -33,27 +30,18 @@ async def _make_deck_with_cards(
     for card in cards:
         db_session.add(card)
     await db_session.commit()
-    await db_session.refresh(user)
 
-    app.dependency_overrides[get_scryfall_service] = lambda: AsyncMock()
-    try:
-        deck_res = await client.post(
-            f"{settings.API_V1_STR}/decks/",
-            json={
-                "title": "Simulator Deck",
-                "format": deck_format,
-                "user_id": user.id,
-                "cards": [
-                    {"card_id": "card-a", "quantity": 3, "board": "main"},
-                    {"card_id": "card-b", "quantity": 1, "board": "main"},
-                    {"card_id": "card-side", "quantity": 1, "board": "side"},
-                ],
-            },
-        )
-    finally:
-        del app.dependency_overrides[get_scryfall_service]
-    assert deck_res.status_code == 200
-    return user, deck_res.json()["id"]
+    return user, await make_deck(
+        client,
+        user,
+        "Simulator Deck",
+        [
+            {"card_id": "card-a", "quantity": 3, "board": "main"},
+            {"card_id": "card-b", "quantity": 1, "board": "main"},
+            {"card_id": "card-side", "quantity": 1, "board": "side"},
+        ],
+        deck_format,
+    )
 
 
 async def _make_deck_for_user(
@@ -72,21 +60,7 @@ async def _make_deck_for_user(
     two-deck goldfishing tests, which the unique email/sub constraint on
     `User` otherwise makes impossible via the existing helpers.
     """
-    app.dependency_overrides[get_scryfall_service] = lambda: AsyncMock()
-    try:
-        deck_res = await client.post(
-            f"{settings.API_V1_STR}/decks/",
-            json={
-                "title": title,
-                "format": deck_format,
-                "user_id": user.id,
-                "cards": cards,
-            },
-        )
-    finally:
-        del app.dependency_overrides[get_scryfall_service]
-    assert deck_res.status_code == 200
-    return deck_res.json()["id"]
+    return await make_deck(client, user, title, cards, deck_format)
 
 
 async def _make_deck_with_many_cards(
@@ -97,28 +71,18 @@ async def _make_deck_with_many_cards(
     opening hand draw distinctly from "drew everything because the library
     was too small to fill a hand."
     """
-    user = User(email=email, google_sub=sub, full_name="Test User")
-    db_session.add(user)
+    user = await make_user(db_session, email, sub)
     db_session.add(
         Card(id="card-many", name="Many Card", type_line="Land", produced_mana=["C"])
     )
     await db_session.commit()
-    await db_session.refresh(user)
 
-    app.dependency_overrides[get_scryfall_service] = lambda: AsyncMock()
-    try:
-        deck_res = await client.post(
-            f"{settings.API_V1_STR}/decks/",
-            json={
-                "title": "Big Deck",
-                "user_id": user.id,
-                "cards": [{"card_id": "card-many", "quantity": 10, "board": "main"}],
-            },
-        )
-    finally:
-        del app.dependency_overrides[get_scryfall_service]
-    assert deck_res.status_code == 200
-    return user, deck_res.json()["id"]
+    return user, await make_deck(
+        client,
+        user,
+        "Big Deck",
+        [{"card_id": "card-many", "quantity": 10, "board": "main"}],
+    )
 
 
 async def _get_root(client: AsyncClient, session_id: int):
@@ -142,8 +106,7 @@ async def _make_deck_with_mana_cards(
     any specific one from library to hand deterministically (via `move_zone`,
     which doesn't care about library order) and cast it.
     """
-    user = User(email=email, google_sub=sub, full_name="Test User")
-    db_session.add(user)
+    user = await make_user(db_session, email, sub)
 
     cards = [
         Card(
@@ -192,24 +155,15 @@ async def _make_deck_with_mana_cards(
     for card in cards:
         db_session.add(card)
     await db_session.commit()
-    await db_session.refresh(user)
 
-    app.dependency_overrides[get_scryfall_service] = lambda: AsyncMock()
-    try:
-        deck_res = await client.post(
-            f"{settings.API_V1_STR}/decks/",
-            json={
-                "title": "Mana Test Deck",
-                "user_id": user.id,
-                "cards": [
-                    {"card_id": c.id, "quantity": 1, "board": "main"} for c in cards
-                ],
-            },
-        )
-    finally:
-        del app.dependency_overrides[get_scryfall_service]
-    assert deck_res.status_code == 200
-    return user, deck_res.json()["id"]
+    return user, await make_deck(
+        client,
+        user,
+        "Mana Test Deck",
+        [
+            {"card_id": c.id, "quantity": 1, "board": "main"} for c in cards
+        ],
+    )
 
 
 async def _move_to_hand(
@@ -1465,7 +1419,6 @@ async def test_action_against_pre_3d_state_missing_opponent_zones_key(
         Card(id="card-pre3d", name="Pre3D Card", type_line="Land", produced_mana=["C"])
     )
     await db_session.commit()
-    await db_session.refresh(user)
 
     deck_id = await _make_deck_for_user(
         client,

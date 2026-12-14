@@ -31,17 +31,16 @@ A modern Magic: The Gathering deck-building application featuring Scryfall integ
    ```
 3. The application will be available at:
    - Frontend: [http://localhost:5173](http://localhost:5173)
-   - Backend API: [http://localhost:8000](http://localhost:8000)
-   - API Docs: [http://localhost:8000/api/v1/docs](http://localhost:8000/api/v1/docs)
+   - Backend API: [http://localhost:8080](http://localhost:8080)
+   - API Docs: [http://localhost:8080/api/v1/docs](http://localhost:8080/api/v1/docs)
 
 ## 🧪 Testing
 
 The backend includes a comprehensive test suite using `pytest` and `pytest-asyncio`, with a dedicated async SQLite test database.
 
-To run the backend tests locally (assuming `uv` is installed):
+To run every check locally (needs `uv` and Node):
 ```bash
-cd backend
-uv run pytest
+./bin/check.sh
 ```
 
 ## 🏗️ Project Structure
@@ -55,12 +54,13 @@ uv run pytest
 - `references/`: Local scratch space for reference materials (gitignored). The MTG comprehensive
   rules text is fetched automatically at ingestion time by
   `backend/app/ai/ingestion/rules_ingestion.py` — nothing here needs to be committed.
-- `.claude/commands/`: Claude Code slash commands (persona workflows, dev conventions).
+- `.claude/`: Claude Code agents, skills, commands and hooks — see `CLAUDE.md`.
 
 ## 🛠️ Utility Scripts
 
 The project includes several helper scripts in the `bin/` directory to simplify common tasks:
 
+- **Quality gate:** `./bin/check.sh` runs everything CI runs (lint, migrations graph, tests, build).
 - **Full Stack:**
   - `./bin/start-compose.sh`: Start the entire application using Docker Compose.
   - `./bin/dev.sh`: Centralized script for various dev workflows.

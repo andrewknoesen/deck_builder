@@ -18,6 +18,7 @@ import { apiClient } from '../api/client';
 import type { ScryfallCard, CollectionCard } from '../types/mtg';
 import { DeckBuilderSearch } from '../components/DeckBuilderSearch';
 import { CollectionCardComponent } from '../components/CollectionCardComponent';
+import { StaplesPanel } from '../components/StaplesPanel';
 import { CardGlyphIcon } from '../components/icons/CardGlyphIcon';
 import { BinderGlyphIcon } from '../components/icons/BinderGlyphIcon';
 import { useCardHover } from "../context/useCardHover";
@@ -122,6 +123,13 @@ export const Collection: React.FC = () => {
 
     const totalCards = collection.reduce((acc, curr) => acc + curr.quantity, 0);
 
+    const totalValueUsd = useMemo(() => {
+        return collection.reduce((acc, item) => {
+            const usd = item.card?.prices?.usd;
+            return acc + (usd ? parseFloat(usd) * item.quantity : 0);
+        }, 0);
+    }, [collection]);
+
 
 
 // ... imports remain the same ...
@@ -143,6 +151,11 @@ export const Collection: React.FC = () => {
                         <Box className="collection-count-badge">
                             {totalCards} Cards
                         </Box>
+                        {totalValueUsd > 0 && (
+                            <Box className="collection-count-badge">
+                                ${totalValueUsd.toFixed(2)}
+                            </Box>
+                        )}
                     </Box>
                     
                     <Box className="collection-search-box">
@@ -201,11 +214,11 @@ export const Collection: React.FC = () => {
             {/* Right Pane: Stats / Overlay */}
             <Box className="collection-pane-right">
                 <Box className={`collection-right-content ${hoveredCard ? "blurred" : ""}`}>
-                     {/* Default Content when no hover - Placeholder */}
-                    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', opacity: 0.3, textAlign: 'center', gap: 2 }}>
-                        <CardGlyphIcon sx={{ fontSize: 60 }} />
-                        <Typography variant="h6" fontWeight="700">Hover a card for oracle text and mana cost</Typography>
-                        <Typography variant="body2">Or search above to add one to your collection.</Typography>
+                    {/* Default Content when no hover - Format Staples */}
+                    <StaplesPanel />
+                    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, mt: 4, opacity: 0.3, textAlign: 'center' }}>
+                        <CardGlyphIcon sx={{ fontSize: 32 }} />
+                        <Typography variant="body2">Hover a card for oracle text and mana cost.</Typography>
                     </Box>
                 </Box>
 

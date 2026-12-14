@@ -8,10 +8,12 @@ import {
   InputAdornment,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { apiClient } from "../api/client";
 import type { ScryfallCard } from "../types/mtg";
 import { useDebounce } from "../hooks/useDebounce";
 import { useCardHover } from "../context/useCardHover";
+import { displayPrice, tcgplayerSearchUrl } from "../utils/price";
 
 interface DeckBuilderSearchProps {
   onAddCard: (card: ScryfallCard) => void;
@@ -157,6 +159,19 @@ export const DeckBuilderSearch: React.FC<DeckBuilderSearchProps> = ({
             <Typography variant="caption" color="text.secondary">
               {option.type_line}
             </Typography>
+            <Box sx={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', mt: 0.5 }}>
+              <Typography variant="caption" fontWeight="700" color="text.secondary">
+                {displayPrice(option.prices) ?? "—"}
+              </Typography>
+              <OpenInNewIcon
+                fontSize="inherit"
+                sx={{ fontSize: "0.9rem", color: "text.secondary", "&:hover": { color: "primary.main" } }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  window.open(tcgplayerSearchUrl(option.name), "_blank", "noopener,noreferrer");
+                }}
+              />
+            </Box>
           </Box>
         );
       }}

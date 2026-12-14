@@ -4,7 +4,6 @@ from typing import Any, Dict, List
 import httpx
 from fastapi import Request
 
-from app.core.config import settings
 
 logger = setup_logging()
 

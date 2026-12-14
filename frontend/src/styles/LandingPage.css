@@ -125,7 +125,7 @@
 
 .landing-secondary-pair {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
   gap: 20px;
   border: 1px solid #2a2f37;
   padding: 24px 20px;
@@ -178,7 +178,7 @@
   flex-shrink: 0;
 }
 
-@media (max-width: 500px) {
+@media (max-width: 640px) {
   .landing-secondary-pair {
     grid-template-columns: 1fr;
   }

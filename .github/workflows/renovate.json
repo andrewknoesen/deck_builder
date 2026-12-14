@@ -1,17 +1,36 @@
 {
-  "extends": ["config:base"],
+  "extends": [
+    "config:base"
+  ],
   "packageRules": [
     {
-      "matchUpdateTypes": ["minor", "patch"],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
       "automerge": true
     },
     {
-      "matchPackagePatterns": ["*"],
+      "matchPackagePatterns": [
+        "*"
+      ],
       "groupName": "all dependencies",
-      "schedule": ["every weekend"]
+      "schedule": [
+        "every weekend"
+      ]
+    },
+    {
+      "description": "Python is pinned by hand: .python-version, backend/.python-version and backend/Dockerfile move together, and only once every dependency ships wheels",
+      "matchManagers": [
+        "pyenv"
+      ],
+      "enabled": false
     }
   ],
   "prHourlyLimit": 2,
   "timezone": "Africa/Johannesburg",
-  "ignorePaths": ["docs/**", "examples/**"]
+  "ignorePaths": [
+    "docs/**",
+    "examples/**"
+  ]
 }

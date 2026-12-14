@@ -10,6 +10,7 @@ from app.models.deck import (
     DeckPublic,
     DeckUpdate,
 )
+from app.models.labels import CardTheme
 from app.models.user import User
 from app.schemas.deck_import import DeckImportRequest, DeckImportResponse
 from app.services.deck_import import parse_decklist, resolve_entries
@@ -100,6 +101,33 @@ async def sync_cards(db: AsyncSession, card_ids: List[str], scryfall: ScryfallSe
     await db.commit()
 
 
+async def _tags_by_card_name(db: AsyncSession, names: set[str]) -> dict[str, list[str]]:
+    """One batched CardTheme lookup for a whole deck (or a whole page of
+    decks) instead of a per-card query -- same shape as goldfish.py's
+    Card.id.in_(all_card_ids) batching."""
+    if not names:
+        return {}
+    result = await db.execute(
+        select(CardTheme.card_name, CardTheme.tag_name).where(
+            col(CardTheme.card_name).in_(names)
+        )
+    )
+    tags_by_name: dict[str, list[str]] = {}
+    for card_name, tag_name in result.all():
+        tags_by_name.setdefault(card_name, []).append(tag_name)
+    return tags_by_name
+
+
+def _to_deck_public(deck: Deck, tags_by_name: dict[str, list[str]]) -> DeckPublic:
+    """Builds DeckPublic from an already-loaded Deck (cards + card eager
+    loaded), attaching each card's tags from the pre-batched lookup."""
+    deck_public = DeckPublic.model_validate(deck)
+    for card_public, db_card in zip(deck_public.cards, deck.cards):
+        if db_card.card:
+            card_public.tags = tags_by_name.get(db_card.card.name, [])
+    return deck_public
+
+
 @router.get("/", response_model=List[DeckPublic])
 async def read_decks(
     db: AsyncSession = Depends(get_db),
@@ -117,7 +145,9 @@ async def read_decks(
         )
     )
     decks = result.scalars().all()
-    return decks
+    all_names = {dc.card.name for deck in decks for dc in deck.cards if dc.card}
+    tags_by_name = await _tags_by_card_name(db, all_names)
+    return [_to_deck_public(deck, tags_by_name) for deck in decks]
 
 
 @router.post("/", response_model=DeckPublic)
@@ -157,7 +187,10 @@ async def create_deck(
         .where(Deck.id == db_deck.id)
         .options(selectinload(Deck.cards).selectinload(DeckCard.card))  # type: ignore[arg-type]
     )
-    return result.scalar_one()
+    deck = result.scalar_one()
+    names = {dc.card.name for dc in deck.cards if dc.card}
+    tags_by_name = await _tags_by_card_name(db, names)
+    return _to_deck_public(deck, tags_by_name)
 
 
 @router.post("/import", response_model=DeckImportResponse)
@@ -218,7 +251,9 @@ async def read_deck(
         raise HTTPException(status_code=404, detail="Deck not found")
     if deck.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
-    return deck
+    names = {dc.card.name for dc in deck.cards if dc.card}
+    tags_by_name = await _tags_by_card_name(db, names)
+    return _to_deck_public(deck, tags_by_name)
 
 
 @router.put("/{deck_id}", response_model=DeckPublic)
@@ -260,6 +295,7 @@ async def update_deck(
                     existing_card = existing_cards_map[card_in.card_id]
                     existing_card.quantity = card_in.quantity
                     existing_card.board = card_in.board
+                    existing_card.category_override = card_in.category_override
                     new_cards_list.append(existing_card)
                 else:
                     # Create new item
@@ -283,7 +319,10 @@ async def update_deck(
         .where(Deck.id == deck_id)
         .options(selectinload(Deck.cards).selectinload(DeckCard.card))  # type: ignore[arg-type]
     )
-    return result.scalar_one()
+    deck = result.scalar_one()
+    names = {dc.card.name for dc in deck.cards if dc.card}
+    tags_by_name = await _tags_by_card_name(db, names)
+    return _to_deck_public(deck, tags_by_name)
 
 
 @router.delete("/{deck_id}")

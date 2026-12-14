@@ -14,15 +14,26 @@ import AddIcon from "@mui/icons-material/Add";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import CategoryIcon from "@mui/icons-material/Category";
+import Chip from "@mui/material/Chip";
 import type { DeckCard as DeckCardType } from "../types/mtg";
 
 import { useCardHover } from "../context/useCardHover";
+import { useCategories } from "../hooks/useCategories";
+import { displayPrice, tcgplayerSearchUrl } from "../utils/price";
+
+// Tag chips are compact and read-only -- open-ended LLM-classified themes,
+// not a fixed taxonomy like category, so no click-to-edit menu. Cap how many
+// render inline so a heavily-tagged card can't blow out the overlay layout.
+const MAX_VISIBLE_TAGS = 3;
 
 interface DeckCardProps {
   deckCard: DeckCardType;
   onUpdateQuantity: (cardId: string, delta: number) => void;
   onRemove: (cardId: string) => void;
   onMoveCard?: (cardId: string, fromBoard: string, toBoard: string, quantity?: number) => void;
+  onSetCategory?: (cardId: string, board: string, category: string) => void;
   onFindSynergies?: (deckCard: DeckCardType) => void;
   isCommanderFormat?: boolean;
   limit?: number;
@@ -37,6 +48,7 @@ export const DeckCard = React.memo<DeckCardProps>(
     onUpdateQuantity,
     onRemove,
     onMoveCard,
+    onSetCategory,
     onFindSynergies,
     isCommanderFormat,
     limit = 4,
@@ -46,6 +58,7 @@ export const DeckCard = React.memo<DeckCardProps>(
   }) => {
     const isOverLimit = (currentTotalQuantity ?? deckCard.quantity) > limit;
     const { setHoveredCard } = useCardHover();
+    const { data: categories = [] } = useCategories();
 
     // Menu State
     const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
@@ -70,6 +83,25 @@ export const DeckCard = React.memo<DeckCardProps>(
 
     const handleMoveAll = (targetBoard: string) => {
         handleMove(targetBoard, deckCard.quantity);
+    };
+
+    // Category Menu State
+    const [catAnchorEl, setCatAnchorEl] = React.useState<null | HTMLElement>(null);
+    const openCatMenu = Boolean(catAnchorEl);
+
+    const handleCatMenuClick = (event: React.MouseEvent<HTMLElement>) => {
+      event.stopPropagation();
+      setCatAnchorEl(event.currentTarget);
+    };
+
+    const handleCatMenuClose = (e?: React.MouseEvent) => {
+      if (e) e.stopPropagation();
+      setCatAnchorEl(null);
+    };
+
+    const handleSetCategory = (category: string) => {
+      onSetCategory?.(deckCard.card_id, deckCard.board, category);
+      handleCatMenuClose();
     };
 
     return (
@@ -246,6 +278,77 @@ export const DeckCard = React.memo<DeckCardProps>(
                 </IconButton>
               </Box>
 
+              {/* Price + Buy Link */}
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                <Typography variant="caption" fontWeight="700" color="text.secondary">
+                  {displayPrice(deckCard.card?.prices) ?? "—"}
+                </Typography>
+                {deckCard.card && (
+                  <Tooltip title="Buy on TCGplayer">
+                    <IconButton
+                      size="small"
+                      component="a"
+                      href={tcgplayerSearchUrl(deckCard.card.name)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      sx={{
+                        bgcolor: "background.paper",
+                        color: "text.secondary",
+                        "&:hover": { bgcolor: "primary.main", color: "white" },
+                      }}
+                    >
+                      <OpenInNewIcon fontSize="inherit" sx={{ fontSize: "0.9rem" }} />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
+
+              {/* Tag chips -- read-only, no override menu (open-ended
+                  LLM-classified themes, not a fixed picker like category).
+                  Wraps up to MAX_VISIBLE_TAGS chips + a "+N" overflow chip so
+                  a heavily-tagged card can't blow out the card's layout. */}
+              {deckCard.tags.length > 0 && (
+                <Box
+                  sx={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "center",
+                    gap: 0.5,
+                    px: 1,
+                    maxWidth: "100%",
+                  }}
+                >
+                  {deckCard.tags.slice(0, MAX_VISIBLE_TAGS).map((tag) => (
+                    <Chip
+                      key={tag}
+                      label={tag}
+                      size="small"
+                      sx={{
+                        height: 18,
+                        fontSize: "0.6rem",
+                        fontWeight: 700,
+                        bgcolor: "action.hover",
+                        color: "text.secondary",
+                      }}
+                    />
+                  ))}
+                  {deckCard.tags.length > MAX_VISIBLE_TAGS && (
+                    <Chip
+                      label={`+${deckCard.tags.length - MAX_VISIBLE_TAGS}`}
+                      size="small"
+                      sx={{
+                        height: 18,
+                        fontSize: "0.6rem",
+                        fontWeight: 700,
+                        bgcolor: "action.hover",
+                        color: "text.secondary",
+                      }}
+                    />
+                  )}
+                </Box>
+              )}
+
               {/* Actions Row */}
               <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
                 {/* Board Menu */}
@@ -325,6 +428,49 @@ export const DeckCard = React.memo<DeckCardProps>(
                             Set as Commander
                           </MenuItem>
                         )}
+                    </Menu>
+                  </>
+                )}
+
+                {/* Category Menu */}
+                {onSetCategory && (
+                  <>
+                    <Tooltip title="Set category">
+                      <IconButton
+                        size="small"
+                        onClick={handleCatMenuClick}
+                        sx={{
+                          bgcolor: "background.paper",
+                          color: "text.secondary",
+                          "&:hover": { bgcolor: "primary.main", color: "white" },
+                        }}
+                      >
+                        <CategoryIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Menu
+                      anchorEl={catAnchorEl}
+                      open={openCatMenu}
+                      onClose={() => handleCatMenuClose()}
+                      anchorOrigin={{
+                        vertical: "bottom",
+                        horizontal: "center",
+                      }}
+                      transformOrigin={{
+                        vertical: "top",
+                        horizontal: "center",
+                      }}
+                      PaperProps={{ sx: { minWidth: 160 } }}
+                    >
+                      {categories.map((category) => (
+                        <MenuItem
+                          key={category.name}
+                          selected={deckCard.category === category.name}
+                          onClick={() => handleSetCategory(category.name)}
+                        >
+                          {category.name}
+                        </MenuItem>
+                      ))}
                     </Menu>
                   </>
                 )}

@@ -10,7 +10,7 @@ You are the UX/UI designer for `deck_builder`'s React/TypeScript + Tailwind + MU
 
 ## Before anything else
 
-Read `CLAUDE.md` for the frontend directory structure and the current screens (`AgentChat`, `DeckBuilder`, `DeckList`, `Collection`, `LandingPage`, the goldfish Practice Mode pages). Look at how the screen you're touching actually renders before proposing changes — read the component, don't design against an assumed shape of it. If the `impeccable` skill is available in this session, invoke it for structured UI critique/audit work rather than improvising review criteria from scratch — it's built for exactly this.
+Read `CLAUDE.md` for the frontend directory structure and the current screens (`AgentChat`, `DeckBuilder`, `DeckList`, `Collection`, `Tags`, `LandingPage`, the goldfish Practice Mode pages). Look at how the screen you're touching actually renders before proposing changes — read the component, don't design against an assumed shape of it. If the `impeccable` skill is available in this session, invoke it for structured UI critique/audit work rather than improvising review criteria from scratch — it's built for exactly this.
 
 ## Scope
 

@@ -10,6 +10,7 @@ import { ManaCurveGlyphIcon } from "../components/icons/ManaCurveGlyphIcon";
 import { CardStackGlyphIcon } from "../components/icons/CardStackGlyphIcon";
 import { BinderGlyphIcon } from "../components/icons/BinderGlyphIcon";
 import { BranchGlyphIcon } from "../components/icons/BranchGlyphIcon";
+import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import "../styles/LandingPage.css";
 
 // Command Tower's art doubles as hero texture: cool blue-grey palette that
@@ -147,6 +148,21 @@ export const LandingPage = () => {
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 Every card you own, grouped by type.
+              </Typography>
+            </Box>
+            <Box className="landing-secondary-pair-divider" />
+            <Box
+              component={RouterLink}
+              to="/tags"
+              className="landing-secondary-pair-item"
+            >
+              <LocalOfferIcon className="landing-secondary-pair-icon" />
+              <Typography variant="subtitle2" fontWeight={700}>
+                Tags
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Browse archetypes like Aristocrats or Ninjutsu, or propose a
+                new one.
               </Typography>
             </Box>
           </Box>

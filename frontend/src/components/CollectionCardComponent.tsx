@@ -1,10 +1,12 @@
 import React from 'react';
-import { Card, CardMedia, Box, Typography, IconButton, Button } from '@mui/material';
+import { Card, CardMedia, Box, Typography, IconButton, Button, Tooltip } from '@mui/material';
 import RemoveIcon from '@mui/icons-material/Remove';
 import AddIcon from '@mui/icons-material/Add';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { CollectionCard } from '../types/mtg';
 
 import { useCardHover } from "../context/useCardHover";
+import { displayPrice, tcgplayerSearchUrl } from "../utils/price";
 
 interface CollectionCardProps {
     collectionCard: CollectionCard;
@@ -112,6 +114,26 @@ export const CollectionCardComponent = React.memo<CollectionCardProps>(({ collec
                             >
                                 <AddIcon fontSize="small" />
                             </IconButton>
+                        </Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                            <Typography variant="caption" fontWeight="700" color="text.secondary">
+                                {displayPrice(collectionCard.card?.prices) ?? '—'}
+                            </Typography>
+                            {collectionCard.card && (
+                                <Tooltip title="Buy on TCGplayer">
+                                    <IconButton
+                                        size="small"
+                                        component="a"
+                                        href={tcgplayerSearchUrl(collectionCard.card.name)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => e.stopPropagation()}
+                                        sx={{ bgcolor: 'background.paper', color: 'text.secondary', '&:hover': { bgcolor: 'primary.main', color: 'white' } }}
+                                    >
+                                        <OpenInNewIcon sx={{ fontSize: '0.9rem' }} />
+                                    </IconButton>
+                                </Tooltip>
+                            )}
                         </Box>
                         <Button
                             size="small"

@@ -1,6 +1,6 @@
 # AI Module Documentation
 
-> **Status: refreshed 2026-08-23**, current through Phase 9 (`PLAN.md`'s Status section; full
+> **Status: refreshed 2026-11-29**, current through Phase 19 (`PLAN.md`'s Status section; full
 > phase detail in `MEMORY.md`). See `docs/README.md` for
 > the full docs index.
 
@@ -33,6 +33,11 @@ deliberately not scheduled — see Deferred in `PLAN.md`.
     bulk `default_cards` file (batched, not the `sync_cards` one-row-at-a-time path) — the cache
     `search_cards` checks before falling back to live Scryfall.
 
+-   **`theme_seed_ingestion.py`**: Seeds the tag table (one Gemini call per new tag) and matches cards.
+-   **`theme_classification.py`**: Tag-to-card matching over local embeddings; used by the seed job and
+    `POST /tags/propose`.
+-   **`category_fallback_backfill.py`**: Vector category for cards the heuristic calls "Other". Local only.
+
 ### 4. `rag/`
 **RAG Modules.**
 -   **`base.py`**: ABC `RAGService`.
@@ -50,33 +55,32 @@ already handles the model loop and tool dispatch, so there's no in-repo base cla
 -   **`rules/rules_agent.py`**: `rules_agent` — an L3-judge agent wired to `gemini-2.5-flash`
     with the rules/glossary/ruling tools below.
 -   **`deck_advisor/deck_advisor_agent.py`**: `deck_advisor_agent` — suggests additions/cuts for a
-    specific deck, using `search_cards`/`search_cards_semantic` plus deck stats/list folded into
-    its prompt context (no DB-aware tools, by design — see Phase 1 in `MEMORY.md`).
--   **`factory.py`**: `make_agent(name, description, prompt, tools)` — the shared factory both
-    agents above are built from (extracted once a second agent showed real
-    `model=settings.AI_MODEL_NAME`-style duplication, per the "resist a class hierarchy" rule
-    below actually firing).
--   **Usage**: agents aren't called directly — invoke them through an ADK `Runner`:
+    specific deck, using `search_cards`/`search_cards_semantic` and the owned-card tools, plus deck
+    stats/list folded into its prompt context.
+-   **`primer/primer_agent.py`**: `primer_agent` — writes a short one-shot prose strategy primer
+    for a specific deck (game plan, inferred synergies, win condition), given its card list,
+    category breakdown, curve/color stats, and non-land oracle text folded into the prompt
+    context. Registered with `tools=[]` — unlike `deck_advisor_agent` it never needs to discover
+    new candidate cards, only describe ones already in the deck; `make_agent` accepts an empty
+    tools list with no changes needed.
+-   **`tag_describer/tag_describer_agent.py`**: `tag_describer_agent` — writes the 1-2 sentence
+    description for a proposed tag. `describe_tag()` is the single entry point for both the seed job
+    and `POST /tags/propose`.
+-   **`factory.py`**: `make_agent(...)` builds every agent; `run_agent(agent, prompt, user_id=...)`
+    runs one stateless turn and returns the final text. Both are functions, not a class hierarchy.
+-   **Usage**:
     ```python
-    from google.adk.runners import InMemoryRunner
-    from google.genai import types as genai_types
+    from app.ai.agents.factory import run_agent
     from app.ai.agents.rules.rules_agent import rules_agent
 
-    runner = InMemoryRunner(agent=rules_agent)
-    session = await runner.session_service.create_session(app_name=runner.app_name, user_id="u1")
-    message = genai_types.Content(role="user", parts=[genai_types.Part(text="How does trample work?")])
-    async for event in runner.run_async(user_id=session.user_id, session_id=session.id, new_message=message):
-        ...  # see backend/app/api/routes/ai.py for the full pattern
+    answer = await run_agent(rules_agent, "How does trample work?", user_id="u1")
     ```
--   **Adding a new agent**: create a new subfolder under `agents/` with its own prompt + tools +
-    module-level `Agent(...)` instance, following `rules/rules_agent.py`. If a second agent
-    introduces real duplication (e.g. repeated `model=settings.AI_MODEL_NAME` boilerplate), pull
-    it into a thin factory *function* — resist reaching for a class hierarchy.
+-   **Adding a new agent**: follow `.claude/skills/new-agent/SKILL.md`.
 
 ### 6. `tools/`
 **Agent Tools.** Plain (sync or async) functions passed directly into an `Agent`'s `tools=[...]`
 list — ADK generates the function-calling schema from the signature and docstring, so no wrapper
-class is needed. All five are self-contained (own DB session or HTTP client per call, no FastAPI
+class is needed. All are self-contained (own DB session or HTTP client per call, no FastAPI
 request-cycle dependency) — this is what makes them directly reusable outside ADK entirely, see
 `backend/app/mcp/` below.
 -   **`rules.py`**: `query_comprehensive_rules`, `lookup_glossary_term`.
@@ -84,6 +88,8 @@ request-cycle dependency) — this is what makes them directly reusable outside 
 -   **`cards.py`**: `search_cards` (checks the local `Card` cache for plain-name queries via
     `db.py`'s session, falls back to live Scryfall), `search_cards_semantic` (queries `rag/cards.py`'s
     `CardRAG` for synergy-style search over oracle text).
+-   **`collection.py`**: `search_owned_cards`, `search_owned_cards_semantic` — scoped to the calling
+    user through ADK's `tool_context`, so they only work inside an agent run.
 -   **`db.py`**: `get_tool_session()` — a directly-importable `async_sessionmaker` bound to the
     shared engine, built specifically because ADK calls tool functions directly (no FastAPI
     request/route cycle, so no `Depends(get_db)`).
@@ -91,7 +97,8 @@ request-cycle dependency) — this is what makes them directly reusable outside 
 ## `backend/app/mcp/` — exposing these tools outside ADK
 
 A sibling package, not a subfolder of `app/ai/` — it's a server entry point, not a tool
-implementation. `server.py` registers all five tool functions above directly on a `FastMCP`
+implementation. `server.py` registers five of the tools above (not the owned-card ones, which need ADK's
+`tool_context`) directly on a `FastMCP`
 instance and serves them over stdio to external MCP clients (Claude Desktop, another local agent).
 Never imports ADK or FastAPI — a direct payoff of the tools above being plain, self-contained
 functions. See `docs/mcp_server.md` for the full design, setup, and the auth/transport reasoning

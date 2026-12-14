@@ -1,10 +1,12 @@
 import React from 'react';
-import { Card, CardMedia, Box, Typography } from '@mui/material';
+import { Card, CardMedia, Box, Typography, IconButton, Tooltip } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import AddCircleIcon from '@mui/icons-material/AddCircle';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { ScryfallCard } from '../types/mtg';
 
 import { useCardHover } from "../context/useCardHover";
+import { displayPrice, tcgplayerSearchUrl } from "../utils/price";
 
 interface SearchCardProps {
     card: ScryfallCard;
@@ -140,6 +142,24 @@ export const SearchCard = React.memo<SearchCardProps>(({ card, onAdd }) => {
           >
             {card.type_line?.split(" — ")[0]}
           </Typography>
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mt: 0.25 }}>
+            <Typography variant="caption" fontWeight="700" color="text.secondary">
+              {displayPrice(card.prices) ?? "—"}
+            </Typography>
+            <Tooltip title="Buy on TCGplayer">
+              <IconButton
+                size="small"
+                component="a"
+                href={tcgplayerSearchUrl(card.name)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                sx={{ p: 0.25, color: "text.secondary", "&:hover": { color: "primary.main" } }}
+              >
+                <OpenInNewIcon sx={{ fontSize: "0.9rem" }} />
+              </IconButton>
+            </Tooltip>
+          </Box>
         </Box>
       </Card>
     );

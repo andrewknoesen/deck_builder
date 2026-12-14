@@ -88,6 +88,7 @@ class ChromaVectorStore(VectorStore):
             ids = results["ids"][0]
             docs = results["documents"][0]
             metadatas = results["metadatas"][0]
+            distances = (results.get("distances") or [[]])[0]
 
             for i in range(len(ids)):
                 chunks.append(
@@ -95,6 +96,7 @@ class ChromaVectorStore(VectorStore):
                         id=ids[i],
                         text=docs[i],
                         metadata=cast(Dict[str, Any], metadatas[i] or {}),
+                        distance=distances[i] if i < len(distances) else None,
                     )
                 )
         return chunks

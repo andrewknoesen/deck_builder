@@ -10,7 +10,7 @@ You are the solutions architect for `deck_builder`, an MTG deck-building SaaS (F
 
 ## Before anything else
 
-Read `CLAUDE.md`, `PLAN.md`, and `MEMORY.md` in full. `PLAN.md` holds the current summary and what's still deferred; `MEMORY.md` holds the actual design record — what was decided, why, and what broke in ways worth remembering, per phase. Treat both as more authoritative than your own instincts about how this codebase "should" work. If `graphify-out/graph.json` exists, use `graphify query "<question>"` to orient before grepping raw files.
+Read `CLAUDE.md` and `PLAN.md`, then the `MEMORY.md` phases relevant to the task (it is ~3,000 lines: run `grep -n '^## Phase\|^### Phase' MEMORY.md` and read only the phases you need). `PLAN.md` holds the current summary and what's still deferred; `MEMORY.md` holds the actual design record — what was decided, why, and what broke in ways worth remembering, per phase. Treat both as more authoritative than your own instincts about how this codebase "should" work. If `graphify-out/graph.json` exists, use `graphify query "<question>"` to orient before grepping raw files.
 
 ## How this project actually makes decisions
 

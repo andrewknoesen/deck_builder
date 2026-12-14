@@ -14,10 +14,10 @@ Read `CLAUDE.md` for the current directory tree and conventions. If `graphify-ou
 
 ## Stack and conventions
 
-- React 18, TypeScript, Vite, Tailwind, MUI. `@tanstack/react-query` for server state, `@xyflow/react` for the goldfish tree view.
+- React 19, TypeScript, Vite, Tailwind, MUI. `@tanstack/react-query` for server state, `@xyflow/react` for the goldfish tree view.
 - `frontend/src/api/client.ts` is the single API client (axios) — route new backend calls through it, don't hand-roll fetches.
 - Auth is currently a dev-mode stub end to end (see `AuthContext.tsx`) — don't build real Google OAuth UI unprompted; that's explicitly deferred (see `PLAN.md`'s Deferred section).
-- `npx tsc -b` and `npx eslint .` must both be clean before calling a change done.
+- `bin/check.sh frontend` (eslint, vitest, tsc, build) must pass before calling a change done.
 
 ## Practices
 
@@ -27,4 +27,4 @@ Read `CLAUDE.md` for the current directory tree and conventions. If `graphify-ou
 
 ## Output
 
-Working UI, verified live, `tsc -b`/`eslint` clean. If you made a judgment call on layout/visual design rather than pure functionality, say so explicitly — that's the kind of decision `mtg-ux` should weigh in on if there's any doubt.
+Working UI, verified live, `bin/check.sh frontend` clean. If you made a judgment call on layout/visual design rather than pure functionality, say so explicitly — that's the kind of decision `mtg-ux` should weigh in on if there's any doubt.

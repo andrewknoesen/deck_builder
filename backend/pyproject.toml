@@ -1,7 +1,7 @@
 [project]
 name = "mtg-deck-builder-backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "FastAPI backend for the MTG deck builder"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -20,6 +20,7 @@ dependencies = [
     "sentence-transformers>=2.3.0",
     "aiohttp>=3.9.0",
     "mcp<2",
+    "torch>=2.0",
 ]
 
 [dependency-groups]
@@ -30,5 +31,20 @@ dev = [
     "ruff>=0.14.13",
 ]
 
+[tool.ruff.lint]
+# Explicit on purpose: ruff 0.16 widened its default rule set, which silently
+# turned 1 finding into 369. Widen this deliberately, in its own commit.
+select = ["E4", "E7", "E9", "F"]
+
 [tool.pytest.ini_options]
 testpaths = ["app/tests", "tests"]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
